@@ -1,0 +1,189 @@
+
+import { NextResponse } from "next/server";
+import { Resend } from "resend";
+
+const resend = new Resend(process.env.RESEND_API_KEY);
+
+// INSERISCI I DATI DEL CONTO AUTORIZZATO
+const IBAN = "IT49Q03268223000EMH00533844";
+const INTESTATARIO = "Andrea Daghetti";
+
+export async function POST(request: Request) {
+  try {
+    if (!process.env.RESEND_API_KEY) {
+      return NextResponse.json(
+        { error: "Chiave API Resend mancante." },
+        { status: 500 }
+      );
+    }
+
+    const order = await request.json();
+
+    const {
+      nome,
+      cognome,
+      email,
+      telefono,
+      indirizzo,
+      cap,
+      citta,
+      note,
+      delivery,
+      cart,
+    } = order;
+
+    if (!nome || !cognome || !email || !Array.isArray(cart) || cart.length === 0) {
+      return NextResponse.json(
+        { error: "Dati dell'ordine incompleti." },
+        { status: 400 }
+      );
+    }
+
+    const totalQuantity = cart.reduce(
+      (sum: number, item: any) => sum + Number(item.quantity || 0),
+      0
+    );
+
+    if (
+      totalQuantity < 1 ||
+      cart.some(
+        (item: any) =>
+          !Number.isInteger(Number(item.quantity)) ||
+          Number(item.quantity) < 1 ||
+          !["S", "M", "L"].includes(item.size)
+      )
+    ) {
+      return NextResponse.json(
+        { error: "Quantità o taglie non valide." },
+        { status: 400 }
+      );
+    }
+
+    // Ogni gruppo di 5 costa 180 €, le altre 40 € ciascuna
+    const totalPrice =
+      Math.floor(totalQuantity / 5) * 180 +
+      (totalQuantity % 5) * 40;
+
+    const formattedPrice = totalPrice.toLocaleString("it-IT", {
+      style: "currency",
+      currency: "EUR",
+    });
+
+    const orderDetails = cart
+      .map(
+        (item: any) =>
+          `${item.name} - ${item.color} - Taglia ${item.size} - Quantità ${item.quantity}`
+      )
+      .join("\n");
+
+    const destination =
+      delivery === "Ritiro presso la sede"
+        ? "Ritiro presso la sede - Via F. L. Magnani 11, Crema (CR)"
+        : `${indirizzo}, ${cap} ${citta}`;
+
+    const emailContent = `
+Nuovo ordine EHGAD
+
+Cliente: ${nome} ${cognome}
+Email: ${email}
+Telefono: ${telefono || "Non indicato"}
+
+Consegna: ${destination}
+
+Prodotti:
+${orderDetails}
+
+Totale prodotti: ${formattedPrice}
+
+Note: ${note || "Nessuna"}
+`;
+
+    // EMAIL A EHGAD
+    const adminResult = await resend.emails.send({
+      from: "EHGAD Ordini <ordini@ehgad.it>",
+      to: ["ehgad.storeinfo@gmail.com"],
+      replyTo: email,
+      subject: `Nuovo ordine EHGAD - ${nome} ${cognome}`,
+      text: emailContent,
+    });
+
+    if (adminResult.error) {
+      console.error("Errore email EHGAD:", adminResult.error);
+
+      return NextResponse.json(
+        { error: "Impossibile inviare la notifica dell'ordine." },
+        { status: 500 }
+      );
+    }
+
+    // EMAIL DI CONFERMA AL CLIENTE
+    const customerResult = await resend.emails.send({
+      from: "EHGAD Ordini <ordini@ehgad.it>",
+      to: [email],
+      subject: "Ordine ricevuto - EHGAD",
+      text: `
+Ciao ${nome},
+
+il tuo ordine EHGAD è stato registrato correttamente!
+
+RIEPILOGO ORDINE
+
+${orderDetails}
+
+Totale prodotti: ${formattedPrice}
+
+PRODUZIONE SU ORDINAZIONE - STOCK ZERO
+
+EHGAD utilizza un sistema di produzione su ordinazione.
+Non disponiamo di prodotti già pronti a magazzino.
+
+Ogni ordine ricevuto viene inserito nella lista di produzione.
+Il prodotto verrà realizzato appositamente sulla base
+della richiesta effettuata.
+
+CONSEGNA
+${destination}
+
+PAGAMENTO CON BONIFICO
+
+Intestatario: ${INTESTATARIO}
+
+IBAN: ${IBAN}
+
+Importo: ${formattedPrice}
+
+Causale: Ordine EHGAD - ${nome} ${cognome}
+
+Note:
+${note || "Nessuna"}
+
+Grazie per aver scelto EHGAD.
+
+EHGAD
+PRICKLY FLOWERS
+      `,
+    });
+
+    if (customerResult.error) {
+      console.error("Errore email cliente:", customerResult.error);
+
+      return NextResponse.json({
+        success: true,
+        customerEmailSent: false,
+      });
+    }
+
+    return NextResponse.json({
+      success: true,
+      customerEmailSent: true,
+    });
+
+  } catch (error) {
+    console.error("Errore gestione ordine:", error);
+
+    return NextResponse.json(
+      { error: "Errore durante la gestione dell'ordine." },
+      { status: 500 }
+    );
+  }
+}
