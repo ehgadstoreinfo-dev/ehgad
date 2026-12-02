@@ -515,51 +515,51 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
           </section>
 
           {/* COPERTINE DELLE COLLEZIONI */}
-          <section className="mx-auto max-w-6xl px-5 py-12">
-            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setSection("Nera")}
-                className="group relative overflow-hidden bg-neutral-900"
-              >
-                <img
-                  src="/images/nere/nere.jpg"
-                  alt="Collezione nera"
-                  className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
-                />
+<section className="mx-auto max-w-6xl px-5 py-12">
+  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+    <button
+      type="button"
+      onClick={() => setSection("Nera")}
+      className="group relative overflow-hidden bg-neutral-900"
+    >
+      <img
+        src="/images/nere/nere.JPG"
+        alt="Collezione nera"
+        className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
+      />
 
-                <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em]">
-                  NERE
-                </span>
-              </button>
+      <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em]">
+        NERE
+      </span>
+    </button>
 
-              <button
-                type="button"
-                onClick={() => setSection("Bianca")}
-                className="group relative overflow-hidden bg-white"
-              >
-                <img
-                  src="/images/bianche/bianche.jpg"
-                  alt="Collezione bianca"
-                  className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
-                />
+    <button
+      type="button"
+      onClick={() => setSection("Bianca")}
+      className="group relative overflow-hidden bg-white"
+    >
+      <img
+        src="/images/bianche/bianche.JPG"
+        alt="Collezione bianca"
+        className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
+      />
 
-                <span className="absolute inset-x-0 bottom-0 bg-black py-6 text-center text-xl tracking-[0.3em] text-white">
-                  BIANCHE
-                </span>
-              </button>
-            </div>
+      <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em] text-white">
+        BIANCHE
+      </span>
+    </button>
+  </div>
 
-            {total > 0 && (
-              <button
-                type="button"
-                onClick={() => setCheckout(true)}
-                className="mt-8 w-full border border-white py-4 text-sm tracking-widest"
-              >
-                VAI AL CARRELLO
-              </button>
-            )}
-          </section>
+  {total > 0 && (
+    <button
+      type="button"
+      onClick={() => setCheckout(true)}
+      className="mt-8 w-full border border-white py-4 text-sm tracking-widest"
+    >
+      VAI AL CARRELLO ({total})
+    </button>
+  )}
+</section>
         </>
       ) : (
         <section className="mx-auto max-w-6xl px-5 py-10">
@@ -581,7 +581,7 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
               onClick={() => setCheckout(true)}
               className="text-xs tracking-widest hover:text-gray-400"
             >
-              CARRELLO
+              CARRELLO ({total})
             </button>
           </div>
 
@@ -602,7 +602,7 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
               onClick={() => setCheckout(true)}
               className="mt-10 w-full bg-white py-4 text-sm font-semibold tracking-widest text-black hover:bg-gray-300"
             >
-              VAI AL CARRELLO
+             VAI AL CARRELLO ({total})
             </button>
           )}
         </section>
