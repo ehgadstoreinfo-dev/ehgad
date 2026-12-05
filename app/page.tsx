@@ -448,7 +448,7 @@ export default function Home() {
                 className="group relative overflow-hidden bg-neutral-900"
               >
                 <img
-                  src="/images/nere/nere.jpg"
+                  src="/images/nere/nere.JPG"
                   alt="Collezione nera"
                   className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
                 />
@@ -463,7 +463,7 @@ export default function Home() {
                 className="group relative overflow-hidden bg-white"
               >
                 <img
-                  src="/images/bianche/bianche.jpg"
+                  src="/images/bianche/bianche.JPG"
                   alt="Collezione bianca"
                   className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
                 />
