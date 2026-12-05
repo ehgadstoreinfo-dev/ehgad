@@ -30,7 +30,7 @@ function ProductCard({
 }: {
   product: Product;
   color: string;
-  onAdd: (name: string, size: string, quantity: number) => void;
+  onAdd: (name: string, color: string, size: string, quantity: number) => void;
 }) {
   const [size, setSize] = useState("M");
   const [quantity, setQuantity] = useState(1);
@@ -64,13 +64,13 @@ function ProductCard({
           <p className="mb-3 text-xs tracking-widest text-gray-400">
             TAGLIA
           </p>
-
           <div className="flex gap-2">
             {["S", "M", "L"].map((item) => (
               <button
                 key={item}
                 type="button"
                 onClick={() => setSize(item)}
+                aria-pressed={size === item}
                 className={`h-10 w-10 border text-sm ${
                   size === item
                     ? "border-white bg-white text-black"
@@ -87,7 +87,6 @@ function ProductCard({
           <p className="mb-3 text-xs tracking-widest text-gray-400">
             QUANTITÀ
           </p>
-
           <input
             type="number"
             min="1"
@@ -104,10 +103,10 @@ function ProductCard({
 
         <button
           type="button"
-          onClick={() => onAdd(product.name, size, quantity)}
+          onClick={() => onAdd(product.name, color, size, quantity)}
           className="w-full bg-white px-4 py-3 text-xs font-semibold tracking-widest text-black hover:bg-gray-300"
         >
-          AGGIUNGI AL CARRELLO
+          AGGIUNGI ALLE PREFERENZE
         </button>
       </div>
     </article>
@@ -118,26 +117,25 @@ export default function Home() {
   const [section, setSection] = useState<"home" | "Nera" | "Bianca">("home");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [checkout, setCheckout] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
-  const [delivery, setDelivery] = useState<
-    "Spedizione" | "Ritiro presso la sede"
-  >("Spedizione");
+  const [name, setName] = useState("");
+  const [surname, setSurname] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
 
-  const [customer, setCustomer] = useState({
-    nome: "",
-    cognome: "",
-    email: "",
-    telefono: "",
-    indirizzo: "",
-    cap: "",
-    citta: "",
-    note: "",
-  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  function addToCart(name: string, size: string, quantity: number) {
-    const color = section === "Nera" ? "Nera" : "Bianca";
+  const total = cart.reduce((sum, item) => sum + item.quantity, 0);
 
+  function addToCart(
+    name: string,
+    color: string,
+    size: string,
+    quantity: number
+  ) {
     setCart((current) => {
       const existing = current.find(
         (item) =>
@@ -149,7 +147,10 @@ export default function Home() {
       if (existing) {
         return current.map((item) =>
           item === existing
-            ? { ...item, quantity: item.quantity + quantity }
+            ? {
+                ...item,
+                quantity: Math.min(50, item.quantity + quantity),
+              }
             : item
         );
       }
@@ -166,52 +167,58 @@ export default function Home() {
     );
   }
 
-  const total = cart.reduce((sum, item) => sum + item.quantity, 0);
+  async function submitPreferences(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setError("");
 
- 
-async function handleOrder(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (isSubmitting) return;
+    if (cart.length === 0) {
+      setError("Aggiungi almeno una maglietta alle preferenze.");
+      return;
+    }
 
-    setIsSubmitting(true);
+    if (!privacyAccepted) {
+      setError("Devi confermare di aver letto l'informativa privacy.");
+      return;
+    }
+
+    setLoading(true);
+
     try {
-      const response = await fetch("/api/order", {
+      const response = await fetch("/api/preferences", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...customer, delivery, cart }),
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name,
+          surname,
+          email,
+          phone,
+          preferences: cart,
+        }),
       });
 
-      const responseText = await response.text();
-      let result: { error?: string; success?: boolean; customerEmailSent?: boolean } = {};
-      try {
-        result = responseText ? JSON.parse(responseText) : {};
-      } catch {
-        result = {};
-      }
+      const result = await response.json();
 
-      if (!response.ok || !result.success) {
-        alert(
-          result.error ||
-            `Non è stato possibile completare l'invio (errore ${response.status}). Controlla il terminale e riprova.`
+      if (!response.ok) {
+        throw new Error(
+          result.error || "Non è stato possibile inviare le preferenze."
         );
-        return;
       }
 
-      alert(
-        result.customerEmailSent
-          ? "Ordine ricevuto! Ti abbiamo inviato un'email di conferma."
-          : "Ordine ricevuto da EHGAD. La conferma email al cliente non è stata inviata: EHGAD ti ricontatterà."
+      setSubmitted(true);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Si è verificato un errore. Riprova."
       );
-      setCart([]);
-      setCheckout(false);
-    } catch (error) {
-      console.error("Errore invio ordine:", error);
-      alert("Impossibile contattare il server. Verifica che il sito sia avviato e riprova.");
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
   }
 
+  const instagramLink = "https://ig.me/m/_ehgad_";
 
   return (
     <main className="min-h-screen bg-black text-white">
@@ -221,287 +228,197 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
           alt="EHGAD"
           className="h-24 w-auto object-contain"
         />
-
         <h1 className="mt-4 text-xl tracking-[0.35em]">
           PRICKLY FLOWERS
         </h1>
       </header>
 
-      {checkout ? (
-        <section className="mx-auto max-w-6xl px-5 py-10">
-          <div className="mx-auto max-w-2xl space-y-12">
-            <div className="mb-10 flex items-center justify-between border-b border-neutral-800 pb-5">
-              <button
-                type="button"
-                onClick={() => setCheckout(false)}
-                className="text-xs tracking-widest text-gray-400 hover:text-white"
-              >
-                ← INDIETRO
-              </button>
+      {submitted ? (
+        <section className="mx-auto max-w-2xl px-5 py-20 text-center">
+          <p className="text-xs tracking-[0.3em] text-gray-400">
+            EHGAD · PRICKLY FLOWERS
+          </p>
 
-              <h2 className="text-xl tracking-[0.3em]">
-                CARRELLO
-              </h2>
+          <h2 className="mt-6 text-2xl tracking-[0.2em]">
+            GRAZIE!
+          </h2>
 
-              <span />
-            </div>
+          <p className="mt-6 text-sm leading-7 text-gray-400">
+            Le tue preferenze sono state registrate.
+            Il tuo contributo ci aiuterà a capire quali modelli,
+            colori e taglie portare nella collezione.
+          </p>
 
-            <div>
-              <h2 className="mb-6 text-xl tracking-widest">
-                IL TUO CARRELLO
-              </h2>
+          <p className="mt-8 text-sm leading-7">
+            Ti va di dirci anche su Instagram se saresti
+            interessato ad acquistare in futuro?
+          </p>
 
-              {cart.length === 0 ? (
-                <p className="text-sm text-gray-500">
-                  Il carrello è vuoto.
-                </p>
-              ) : (
-                <div className="space-y-5">
-                  {cart.map((item, index) => (
-                    <div
-                      key={`${item.name}-${item.color}-${item.size}`}
-                      className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-5"
-                    >
-                      <div>
-                        <p>
-                          {item.name} · {item.color}
-                        </p>
+          <a
+            href={instagramLink}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-8 block w-full bg-white px-5 py-4 text-sm font-semibold tracking-widest text-black hover:bg-gray-300"
+          >
+            CONTINUA SU INSTAGRAM
+          </a>
 
-                        <p className="mt-1 text-xs text-gray-500">
-                          Taglia {item.size}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuantity(
-                              index,
-                              Math.max(1, item.quantity - 1)
-                            )
-                          }
-                          className="h-9 w-9 border border-neutral-700"
-                        >
-                          −
-                        </button>
-
-                        <span>{item.quantity}</span>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateQuantity(
-                              index,
-                              Math.min(50, item.quantity + 1)
-                            )
-                          }
-                          className="h-9 w-9 border border-neutral-700"
-                        >
-                          +
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCart((current) =>
-                              current.filter((_, i) => i !== index)
-                            )
-                          }
-                          className="ml-2 text-xs text-gray-500 hover:text-white"
-                        >
-                          RIMUOVI
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <p className="pt-3 text-sm tracking-widest">
-                    TOTALE MAGLIETTE: {total}
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {cart.length > 0 && (
-              <form onSubmit={handleOrder} className="space-y-7">
-                <div>
-                  <h2 className="mb-6 text-xl tracking-widest">
-                    DATI CLIENTE
-                  </h2>
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    {[
-                      { key: "nome", label: "Nome" },
-                      { key: "cognome", label: "Cognome" },
-                      { key: "email", label: "Email" },
-                      { key: "telefono", label: "Telefono" },
-                    ].map((field) => (
-                      <label key={field.key} className="space-y-2">
-                        <span className="text-xs tracking-widest text-gray-400">
-                          {field.label.toUpperCase()}
-                        </span>
-
-                        <input
-                          required
-                          type={
-                            field.key === "email" ? "email" : "text"
-                          }
-                          value={
-                            customer[field.key as keyof typeof customer]
-                          }
-                          onChange={(e) =>
-                            setCustomer({
-                              ...customer,
-                              [field.key]: e.target.value,
-                            })
-                          }
-                          className="w-full border border-neutral-700 bg-neutral-950 px-4 py-3 text-white"
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <h2 className="mb-6 text-xl tracking-widest">
-                    CONSEGNA
-                  </h2>
-
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {(
-                      ["Spedizione", "Ritiro presso la sede"] as const
-                    ).map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setDelivery(option)}
-                        className={`border p-4 text-sm ${
-                          delivery === option
-                            ? "border-white bg-white text-black"
-                            : "border-neutral-700"
-                        }`}
-                      >
-                        {option}
-                      </button>
-                    ))}
-                  </div>
-
-                  {delivery === "Spedizione" ? (
-                    <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                      <label className="space-y-2 sm:col-span-2">
-                        <span className="text-xs tracking-widest text-gray-400">
-                          INDIRIZZO
-                        </span>
-
-                        <input
-                          required
-                          value={customer.indirizzo}
-                          onChange={(e) =>
-                            setCustomer({
-                              ...customer,
-                              indirizzo: e.target.value,
-                            })
-                          }
-                          className="w-full border border-neutral-700 bg-neutral-950 px-4 py-3"
-                        />
-                      </label>
-
-                      <label className="space-y-2">
-                        <span className="text-xs tracking-widest text-gray-400">
-                          CAP
-                        </span>
-
-                        <input
-                          required
-                          value={customer.cap}
-                          onChange={(e) =>
-                            setCustomer({
-                              ...customer,
-                              cap: e.target.value,
-                            })
-                          }
-                          className="w-full border border-neutral-700 bg-neutral-950 px-4 py-3"
-                        />
-                      </label>
-
-                      <label className="space-y-2">
-                        <span className="text-xs tracking-widest text-gray-400">
-                          CITTÀ
-                        </span>
-
-                        <input
-                          required
-                          value={customer.citta}
-                          onChange={(e) =>
-                            setCustomer({
-                              ...customer,
-                              citta: e.target.value,
-                            })
-                          }
-                          className="w-full border border-neutral-700 bg-neutral-950 px-4 py-3"
-                        />
-                      </label>
-                    </div>
-                  ) : (
-                    <div className="mt-5 border border-neutral-700 p-5">
-                      <p className="text-xs tracking-widest text-gray-400">
-                        RITIRO PRESSO LA SEDE EHGAD
-                      </p>
-
-                      <p className="mt-3 text-sm">
-                        Via F. L. Magnani 11, Crema (CR)
-                      </p>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="space-y-2">
-                    <span className="text-xs tracking-widest text-gray-400">
-                      NOTE (FACOLTATIVE)
-                    </span>
-
-                    <textarea
-                      value={customer.note}
-                      onChange={(e) =>
-                        setCustomer({
-                          ...customer,
-                          note: e.target.value,
-                        })
-                      }
-                      rows={3}
-                      className="w-full border border-neutral-700 bg-neutral-950 px-4 py-3"
-                    />
-                  </label>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full bg-white py-4 text-sm font-semibold tracking-widest text-black hover:bg-gray-300 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {isSubmitting ? "INVIO IN CORSO..." : "INVIA ORDINE"}
-                </button>
-
-                <p className="text-center text-xs text-gray-500">
-                  L'invio registra la richiesta d'ordine. EHGAD ti contatterà per i dettagli.
-                </p>
-              </form>
-            )}
-
+          <p className="mt-5 text-xs text-gray-500">
+            Seguici su @_ehgad_
+          </p>
+        </section>
+      ) : checkout ? (
+        <section className="mx-auto max-w-3xl px-5 py-10">
+          <div className="mb-10 flex items-center justify-between border-b border-neutral-800 pb-5">
             <button
               type="button"
               onClick={() => setCheckout(false)}
               className="text-xs tracking-widest text-gray-400 hover:text-white"
             >
-              ← TORNA AL CATALOGO
+              ← INDIETRO
             </button>
+
+            <h2 className="text-lg tracking-[0.2em]">
+              LE TUE PREFERENZE
+            </h2>
+
+            <span />
           </div>
+
+          <div className="space-y-5">
+            {cart.map((item, index) => (
+              <div
+                key={`${item.name}-${item.color}-${item.size}`}
+                className="flex flex-wrap items-center justify-between gap-4 border-b border-neutral-800 pb-5"
+              >
+                <div>
+                  <p className="tracking-wider">{item.name}</p>
+                  <p className="mt-1 text-xs text-gray-500">
+                    {item.color === "Nera" ? "Nera" : "Bianca"} · Taglia {item.size}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateQuantity(index, Math.max(1, item.quantity - 1))
+                    }
+                    className="h-9 w-9 border border-neutral-700"
+                  >
+                    −
+                  </button>
+
+                  <span>{item.quantity}</span>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateQuantity(index, Math.min(50, item.quantity + 1))
+                    }
+                    className="h-9 w-9 border border-neutral-700"
+                  >
+                    +
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCart((current) =>
+                        current.filter((_, i) => i !== index)
+                      )
+                    }
+                    className="ml-2 text-xs text-gray-500 hover:text-white"
+                  >
+                    RIMUOVI
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-6 flex justify-between border-b border-neutral-800 pb-6 text-sm">
+            <span className="text-gray-400">Totale magliette selezionate</span>
+            <span>{total}</span>
+          </div>
+
+          <form onSubmit={submitPreferences} className="mt-10 space-y-5">
+            <h3 className="text-lg tracking-widest">
+              I TUOI DATI
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <input
+                required
+                type="text"
+                placeholder="Nome"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full border border-neutral-700 bg-black px-4 py-3 text-sm"
+              />
+
+              <input
+                required
+                type="text"
+                placeholder="Cognome"
+                value={surname}
+                onChange={(e) => setSurname(e.target.value)}
+                className="w-full border border-neutral-700 bg-black px-4 py-3 text-sm"
+              />
+            </div>
+
+            <input
+              required
+              type="email"
+              placeholder="Email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full border border-neutral-700 bg-black px-4 py-3 text-sm"
+            />
+
+            <input
+              required
+              type="tel"
+              placeholder="Telefono"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              className="w-full border border-neutral-700 bg-black px-4 py-3 text-sm"
+            />
+
+            <label className="flex items-start gap-3 text-xs leading-6 text-gray-400">
+              <input
+                type="checkbox"
+                checked={privacyAccepted}
+                onChange={(e) => setPrivacyAccepted(e.target.checked)}
+                className="mt-1"
+              />
+              <span>
+                Confermo di aver letto l'informativa sul trattamento
+                dei dati personali.
+              </span>
+            </label>
+
+            {error && (
+              <p className="text-sm text-red-400">{error}</p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-white px-5 py-4 text-sm font-semibold tracking-widest text-black hover:bg-gray-300 disabled:opacity-50"
+            >
+              {loading ? "INVIO IN CORSO..." : "INVIA LE MIE PREFERENZE"}
+            </button>
+
+            <p className="text-center text-xs leading-6 text-gray-500">
+              Questa registrazione serve esclusivamente a raccogliere
+              interesse per la collezione. Non è un ordine e non comporta
+              alcun obbligo di acquisto.
+            </p>
+          </form>
         </section>
       ) : section === "home" ? (
         <>
-          {/* VIDEO DI COPERTINA */}
           <section className="w-full overflow-hidden bg-black">
             <video
               className="block h-auto max-h-[75vh] w-full object-contain"
@@ -514,52 +431,58 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
             />
           </section>
 
-          {/* COPERTINE DELLE COLLEZIONI */}
-<section className="mx-auto max-w-6xl px-5 py-12">
-  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-    <button
-      type="button"
-      onClick={() => setSection("Nera")}
-      className="group relative overflow-hidden bg-neutral-900"
-    >
-      <img
-        src="/images/nere/nere.JPG"
-        alt="Collezione nera"
-        className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
-      />
+          <section className="mx-auto max-w-6xl px-5 py-12">
+            <div className="mb-8 text-center">
+              <p className="text-xs tracking-[0.3em] text-gray-400">
+                PRICKLY FLOWERS
+              </p>
+              <h2 className="mt-3 text-2xl tracking-[0.2em]">
+                SCOPRI LA COLLEZIONE
+              </h2>
+            </div>
 
-      <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em]">
-        NERE
-      </span>
-    </button>
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => setSection("Nera")}
+                className="group relative overflow-hidden bg-neutral-900"
+              >
+                <img
+                  src="/images/nere/nere.jpg"
+                  alt="Collezione nera"
+                  className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
+                />
+                <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em]">
+                  NERE
+                </span>
+              </button>
 
-    <button
-      type="button"
-      onClick={() => setSection("Bianca")}
-      className="group relative overflow-hidden bg-white"
-    >
-      <img
-        src="/images/bianche/bianche.JPG"
-        alt="Collezione bianca"
-        className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
-      />
+              <button
+                type="button"
+                onClick={() => setSection("Bianca")}
+                className="group relative overflow-hidden bg-white"
+              >
+                <img
+                  src="/images/bianche/bianche.jpg"
+                  alt="Collezione bianca"
+                  className="aspect-[4/5] w-full object-contain transition duration-500 group-hover:scale-105"
+                />
+                <span className="absolute inset-x-0 bottom-0 bg-black py-6 text-center text-xl tracking-[0.3em] text-white">
+                  BIANCHE
+                </span>
+              </button>
+            </div>
 
-      <span className="absolute inset-x-0 bottom-0 bg-black/60 py-6 text-center text-xl tracking-[0.3em] text-white">
-        BIANCHE
-      </span>
-    </button>
-  </div>
-
-  {total > 0 && (
-    <button
-      type="button"
-      onClick={() => setCheckout(true)}
-      className="mt-8 w-full border border-white py-4 text-sm tracking-widest"
-    >
-      VAI AL CARRELLO ({total})
-    </button>
-  )}
-</section>
+            <div className="mt-16 border-y border-white/15 py-10 text-center">
+              <h2 className="text-lg tracking-[0.25em]">
+                PRICKLY FLOWERS
+              </h2>
+              <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 text-gray-400">
+                Cinque fiori, cinque identità. Una collezione che
+                unisce forme, dettagli e contrasti in un linguaggio essenziale.
+              </p>
+            </div>
+          </section>
         </>
       ) : (
         <section className="mx-auto max-w-6xl px-5 py-10">
@@ -581,8 +504,17 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
               onClick={() => setCheckout(true)}
               className="text-xs tracking-widest hover:text-gray-400"
             >
-              CARRELLO ({total})
+              PREFERENZE {total > 0 ? `(${total})` : ""}
             </button>
+          </div>
+
+          <div className="mb-8">
+            <p className="text-xs tracking-[0.25em] text-gray-500">
+              PRICKLY FLOWERS
+            </p>
+            <p className="mt-2 text-sm text-gray-400">
+              Seleziona modello, taglia e quantità.
+            </p>
           </div>
 
           <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -602,14 +534,17 @@ async function handleOrder(event: FormEvent<HTMLFormElement>) {
               onClick={() => setCheckout(true)}
               className="mt-10 w-full bg-white py-4 text-sm font-semibold tracking-widest text-black hover:bg-gray-300"
             >
-             VAI AL CARRELLO ({total})
+              RIEPILOGO PREFERENZE
             </button>
           )}
         </section>
       )}
 
-      <footer className="mt-12 border-t border-white/15 py-8 text-center text-xs tracking-widest text-gray-500">
-        EHGAD
+      <footer className="mt-12 border-t border-white/15 px-5 py-8 text-center text-xs tracking-widest text-gray-500">
+        <p>EHGAD</p>
+        <p className="mt-3 text-[10px] tracking-normal text-gray-600">
+          PRICKLY FLOWERS
+        </p>
       </footer>
     </main>
   );
